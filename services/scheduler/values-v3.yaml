@@ -1,10 +1,13 @@
 apiSecretKeySecretName: api-key
 fernetKeySecretName: metadata-fernet-key
+# custom image (apache/airflow + polars), built & pushed from the analytics repo: infra/build-push-image.sh
+# chart templates branch on airflowVersion, keep it equal to the image tag
+airflowVersion: 3.4.0
 images:
   airflow:
     pullPolicy: Always
     repository: bengan/airflow
-    tag: 3.0.2
+    tag: 3.4.0
 data:
   metadataSecretName: metadata-db
 
