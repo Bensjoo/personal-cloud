@@ -24,6 +24,21 @@ Some settings during setup:
 
 after restart, able to ssh using password `ssh node@<hostname>`
 
+#### network interface
+The installer writes the Ethernet port's name into `/etc/network/interfaces` (`enp3s0` on a stock G3) with DHCP; the fixed IP comes from UniFi, see [Set static IPs](#set-static-ips). Nothing else to configure, but the name depends on what's plugged into the board's PCIe slots: pulling the Wi-Fi card renames the port to `enp2s0`, and the node then boots with no network.
+
+Check what the port is called now and what the config expects:
+```bash
+ip -br link                       # the enp* line is the Ethernet port
+grep enp /etc/network/interfaces  # should name the same port
+```
+If they differ, fix it from the node's console (no network, so no SSH):
+```bash
+sudo sed -i 's/enp3s0/enp2s0/g' /etc/network/interfaces
+sudo ifup enp2s0
+```
+Before a hardware change, add an entry for the new name so the node comes back online either way: [removing the Wi-Fi card](../hardware/thermals_power/thermals_power_2026-Q4.md#wi-fi--bluetooth-card). Console screen workarounds: [hardware README](../hardware/README.md#console-screen).
+
 #### setup sudo
 sudo is not there by default
 ```bash
@@ -241,7 +256,7 @@ kubectl apply -f cloud_setup/networking_external/deployment.yaml
 k3s specifics in [values.yaml](monitoring/values.yaml):
 - controller-manager, scheduler, proxy and etcd live inside the k3s binary, so their monitors are disabled
 - node-exporter's init container makes RAPL readable, for CPU package watts
-- Prometheus: 30s scrapes, 90d retention, 30Gi Longhorn volume
+- Prometheus: 30s scrapes, 60d / 50GB retention (whichever first), 60Gi Longhorn volume
 
 ```bash
 # needs a "grafana" item with a password in the vandelay 1Password vault
@@ -320,7 +335,7 @@ Since it's a single master, this causes temporary API downtime.
 4. Reboot if necessary.
 
 #### 2. Worker Nodes (One-by-one)
-Repeat these steps for `george`, `elaine`, and `jerry`:
+Repeat these steps for `george`, `elaine`, and `jerry`. Before each drain and after each uncordon, follow the checks in [persistence/node-maintenance.md](persistence/node-maintenance.md): don't start the next node until every Longhorn volume is healthy again.
 
 1. **Drain from your laptop/master:**
    ```bash
