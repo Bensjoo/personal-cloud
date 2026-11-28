@@ -31,6 +31,15 @@ One mains cord into a 1U AC PDU at the bottom of the rack (4 rear + 2 front outl
 
 Outlet plan, power draw estimates and the possible move to a single 12V supply: [rack doc, Power](rack_mount_setup/rack_mounting_2026-Q4.md#power).
 
+## Console screen
+A small screen for working on a node at its own console when the network is down, e.g. after a hardware change renames the Ethernet port (see [removing the Wi-Fi card](thermals_power/thermals_power_2026-Q4.md#wi-fi--bluetooth-card)).
+
+- Screen: unbranded 7" HDMI LCD, non-touch, sold for Raspberry Pi ([Amazon B0BGXB2Y67](https://www.amazon.com/dp/B0BGXB2Y67))
+- Native resolution: 800x480
+- The screen overscans: it zooms the picture in slightly, so console text runs off the edges. Forcing the node to 800x480 doesn't fix it (tried on Jerry: `video=HDMI-A-2:800x480@60` in GRUB, mode confirmed 800x480, still cut off), so the fix would have to come from the screen itself
+- Workarounds: `stty cols 94 rows 28` so commands that check the screen size wrap before the edge (resets on logout), pipe long output through `fold -w 80`, and use SSH whenever the network is up
+- The G3 has two HDMI ports: `ls /sys/class/drm/` shows the connectors, and the one whose `modes` file isn't empty has the screen (`HDMI-A-2` on Jerry)
+
 ## Networking
 Wall Ethernet -> router -> switch -> nodes. The wall Ethernet is working again (2026-10), so the bridge Pi is stored away. If the wall jack drops out again, the bridge Pi gets the router online over the building Wi-Fi instead; setup in [networking.md](networking.md).
 

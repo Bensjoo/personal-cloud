@@ -18,8 +18,8 @@ alertmanager:
 prometheus:
   prometheusSpec:
     scrapeInterval: 30s # 2m (legacy) is too coarse to see a stress run ramp up
-    retention: 90d # baseline should span weeks, ideally a season change
-    retentionSize: 25GB # guard so the TSDB never fills the volume
+    retention: 60d # baseline should span weeks; 90d grew too big (see follow-ups.md)
+    retentionSize: 50GB # hard cap, whichever of the two hits first; leaves ~10G of the volume for WAL/compaction
 
     # pick up ServiceMonitors / ScrapeConfigs from any namespace, not only ones labeled for this release
     # (needed later for the Shelly plugs and the ESP32)
@@ -42,7 +42,7 @@ prometheus:
           accessModes: ["ReadWriteOnce"]
           resources:
             requests:
-              storage: 30Gi
+              storage: 60Gi
 
 prometheus-node-exporter:
   # init container makes RAPL energy_uj readable for node-exporter's group on every pod start

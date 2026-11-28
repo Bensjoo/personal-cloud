@@ -35,7 +35,7 @@ In the rack, light load, ambient unknown - a single snapshot, not a baseline.
 ## Phase 1 - Monitoring
 kube-prometheus-stack, setup in [cloud_setup, Monitoring](../../cloud_setup/README.md#monitoring). Changes from the [legacy Pi values](../../legacy_work/kubernetes/monitoring/kube-prometheus-stack/values.yaml):
 - Scrape interval 30s (2m is too coarse to see a stress run ramp up)
-- Retention 90d + `retentionSize` guard, 30Gi Longhorn volume - the baseline should span weeks, ideally a season change
+- Retention 60d / 50GB (whichever first) on a 60Gi Longhorn volume. Started at 90d / 25GB on 30Gi, but the TSDB grew ~0.4 GB/day, so it was cut back on 2026-11-28 ([follow-ups](../../cloud_setup/monitoring/follow-ups.md)). The baseline still spans weeks, but a full season change no longer fits
 - Dropped the Pi textfile temperature script - node-exporter's hwmon collector already covers coretemp and NVMe
 - k3s-internal control plane monitors off, Alertmanager off
 
@@ -122,14 +122,47 @@ PL1 at runtime (root, resets on reboot): `echo 6000000 > /sys/class/powercap/int
 
 Package C-state residency before/after #2, #3, #6: `turbostat` (Debian package `linux-cpupower`), the `Pkg%pc*` columns.
 
+### SSD heatsink
+- Jerry fitted 2026-11-28, in the same power-off as the card removal (#3). Two changes on one node, but they show up in different metrics: NVMe temps for the heatsink, idle watts / C-states for the card
+- First data point, free with the [node maintenance test](../../cloud_setup/persistence/node_maintenance_2026-Q4.md): the Longhorn rebuild hammered Jerry's SSD right after it came back (13:56-14:13)
+
+| Node | NVMe writes | Composite avg | Composite peak | Avg, 7 days before |
+|---|---|---|---|---|
+| Jerry (heatsink) | 155 MB/s | 52.6°C | 58.9°C | 43.7°C |
+| George | 52 MB/s | 56.5°C | 63.9°C | 46.1°C |
+| Elaine | 52 MB/s | 59.0°C | 68.9°C | 45.7°C |
+
+- 3x the writes, yet 4-6°C cooler on average and 5-10°C lower at peak. Jerry already ran ~2°C cooler before, so not all of the gap is the heatsink. Still a clear early win. Confirm with the Phase 2 stress Job, then fit George and Elaine
+
+<p align="center">
+    <img src="../images/nvme_cool.png" width="50%"/>
+</p>
+
 ### Wi-Fi / Bluetooth card
 - Realtek RTL8852BE: Wi-Fi 6 on PCIe (`10ec:b852`), Bluetooth on USB (`0bda:b85b`), same card. Nodes run on Ethernet, so neither half is used
 - The Wi-Fi side has no driver bound and runtime PM is `on`, so the card sits powered and unmanaged. The Bluetooth side is driven by `btusb`
 - Hypothesis: an unmanaged PCIe device can keep the link and package out of deeper idle states. N100 mini PCs are known for shallow package C-states, and that's where any savings would show up. Could be a watt per node, could be nothing - the plug decides
-- Removal: power off, anti-static strap, lift the two antenna leads straight up off their sockets, remove the screw, pull the card. Kapton the loose antenna ends so they can't short or reach the fan
+- Removal: power off, anti-static strap, lift the two antenna leads straight up off their sockets, remove the screw, pull the card. Kapton the loose antenna ends so they can't short or reach the fan. The card sits in the M.2 E-key slot under the NVMe, next to the taped-down CMOS battery - don't tug its wires
+- **Removing the card renames the Ethernet port.** PCIe numbering shifts, so on Jerry `enp3s0` became `enp2s0`. Debian's `/etc/network/interfaces` still names the old port, so nothing brings the new one up and the node comes back with no network: `ip -br link` shows `enp2s0 DOWN`, `curl` fails with "could not resolve host"
+  - Before pulling the card, add an entry for the new name next to the old one. `allow-hotplug` only acts on ports that exist, so whichever name the port has at boot gets configured:
+    ```
+    allow-hotplug enp3s0
+    iface enp3s0 inet dhcp
+
+    allow-hotplug enp2s0
+    iface enp2s0 inet dhcp
+    ```
+    Once the node is back, delete the `enp3s0` entry
+  - Already offline: on the console, `sudo sed -i 's/enp3s0/enp2s0/g' /etc/network/interfaces`, then `sudo ifup enp2s0`. The IP comes back unchanged, since UniFi reserves it by MAC address. The console screen needs a workaround, see the [hardware README](../README.md#console-screen)
 - Keep the cards, labeled per node. Wi-Fi has been the fallback uplink before
 - While in the BIOS: look for Wireless / Bluetooth / Audio / ASPM / C-state options, and note the PL1/PL2 settings. Combine with the open rack to-do "restore on AC power loss = Power On"
 - A freed M.2 E-key slot could take something else later
+- Progress: Jerry's card removed 2026-11-28, back online after the port rename fix. Art, George, Elaine still to do
+- Taking a worker down: follow the [node maintenance runbook](../../cloud_setup/persistence/node-maintenance.md). Jerry's run: drain ~3 min, ~1.5 h off, then **16.6 min** of Longhorn rebuild before the next worker can go. Do George and Elaine on separate passes and wait for all volumes healthy in between. Art holds no Longhorn data, but powering it off takes the k8s API down. Write-up: [node_maintenance_2026-Q4.md](../../cloud_setup/persistence/node_maintenance_2026-Q4.md)
+
+<p align="center">
+    <img src="../images/under_nvme.png" width="50%"/>
+</p>
 
 ### Passive cooling notes
 - Find hot spots before adding fins: IR thermometer or a probe right after the CPU stress phase. Candidates: Intel I226-V NIC chip, VRM area next to the CPU, the SO-DIMM. Fins where it isn't hot do nothing
@@ -158,13 +191,14 @@ The savings are small money. The real wins are the data, less heat in a closed r
 | Kapton tape | 1 | Antenna leads, probes, IR targets |
 | IR thermometer (optional) | 1 | Hot spot hunting |
 | Anti-static wrist strap | 1 | Card removal |
-| SSD heatsinks | 4 | Incoming |
+| SSD heatsinks | 4 | Arrived. Jerry fitted 2026-11-28 |
+| 2.5GbE switch: UniFi Flex Mini 2.5G (`USW-Flex-2.5G-5`, ~$49) | 1 | Replaces the gigabit D-Link. Longhorn rebuilds ran at line rate (985 Mbit/s), so possibly 2x or more faster returns after node work. Not the gigabit `USW-Flex-Mini` |
 
 ## Side findings
 - [ ] Art has a WD Black SN850X 2TB, not a Crucial P3 4TB - fix the [hardware README](../README.md#node-group-x86-intel-n100) specs
 - [ ] Elaine: kernel thread for an NFS mount (`10.43.3.214`, probably a Longhorn RWX share-manager) stuck in D state, pushing load average to ~8.8 while the CPU is idle
 - [x] George: `kubectl top` showed `<unknown>`, and node-exporter crash looped on install. k3s still had George at `10.10.0.189` after DHCP moved it to its UniFi fixed IP `10.10.0.101` - kubelet probes, metrics-server and flannel all used the dead address. Fixed 2026-10-08 by restarting `k3s-agent`
-- [ ] `scheduler/airflow-triggerer-0` on Elaine is in `Init:CrashLoopBackOff`
+- [x] `scheduler/airflow-triggerer-0` on Elaine is in `Init:CrashLoopBackOff`. The Bitnami Postgres image had been pulled. Fixed 2026-11-28 by moving to CloudNativePG and Airflow 3.4
 
 ## To do
 - [x] Phase 1: kube-prometheus-stack values + install script under `cloud_setup/monitoring/`
