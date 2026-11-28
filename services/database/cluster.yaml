@@ -1,0 +1,28 @@
+# spec: https://cloudnative-pg.io/documentation/current/cloudnative-pg.v1/
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: postgres
+spec:
+  # longhorn already replicates the volume across nodes, one instance is enough
+  instances: 1
+  # single instance: a PDB would block node drains
+  enablePDB: false
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.5
+
+  # keep the `postgres` admin login used by verification/verify.sh
+  enableSuperuserAccess: true
+  superuserSecret:
+    name: postgres-admin
+
+  storage:
+    storageClass: longhorn
+    size: 10Gi
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 1Gi

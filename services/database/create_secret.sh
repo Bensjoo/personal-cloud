@@ -1,15 +1,12 @@
 #!/bin/bash
 
-# Fetch values from 1Password CLI
-POSTGRES_DB="postgres"
-POSTGRES_USER=$(op read op://vandelay/psql/username)
+# Fetch the admin password from 1Password CLI
 POSTGRES_PASSWORD=$(op read op://vandelay/psql/password)
-echo "user:" $POSTGRES_USER
 
-# Create a Kubernetes Secret
-kubectl create secret generic postgres-secret \
+# admin login for the CloudNativePG cluster (must be basic-auth type)
+kubectl create secret generic postgres-admin \
   --namespace="postgres" \
-  --from-literal=POSTGRES_DB="$POSTGRES_DB" \
-  --from-literal=POSTGRES_USER="$POSTGRES_USER" \
-  --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+  --type=kubernetes.io/basic-auth \
+  --from-literal=username="postgres" \
+  --from-literal=password="$POSTGRES_PASSWORD" \
   --dry-run=client -o yaml | kubectl apply -f -
