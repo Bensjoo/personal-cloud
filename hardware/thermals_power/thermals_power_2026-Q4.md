@@ -123,7 +123,7 @@ PL1 at runtime (root, resets on reboot): `echo 6000000 > /sys/class/powercap/int
 Package C-state residency before/after #2, #3, #6: `turbostat` (Debian package `linux-cpupower`), the `Pkg%pc*` columns.
 
 ### SSD heatsink
-- Jerry fitted 2026-11-28, in the same power-off as the card removal (#3). Two changes on one node, but they show up in different metrics: NVMe temps for the heatsink, idle watts / C-states for the card
+- Jerry and Elaine fitted 2026-11-28, each in the same power-off as its card removal (#3). Two changes on one node, but they show up in different metrics: NVMe temps for the heatsink, idle watts / C-states for the card
 - First data point, free with the [node maintenance test](../../cloud_setup/persistence/node_maintenance_2026-Q4.md): the Longhorn rebuild hammered Jerry's SSD right after it came back (13:56-14:13)
 
 | Node | NVMe writes | Composite avg | Composite peak | Avg, 7 days before |
@@ -132,7 +132,16 @@ Package C-state residency before/after #2, #3, #6: `turbostat` (Debian package `
 | George | 52 MB/s | 56.5°C | 63.9°C | 46.1°C |
 | Elaine | 52 MB/s | 59.0°C | 68.9°C | 45.7°C |
 
-- 3x the writes, yet 4-6°C cooler on average and 5-10°C lower at peak. Jerry already ran ~2°C cooler before, so not all of the gap is the heatsink. Still a clear early win. Confirm with the Phase 2 stress Job, then fit George and Elaine
+- 3x the writes, yet 4-6°C cooler on average and 5-10°C lower at peak. Jerry already ran ~2°C cooler before, so not all of the gap is the heatsink. Still a clear early win. Confirm with the Phase 2 stress Job. George and Art still to fit
+- Second data point, Elaine with its new heatsink, rebuilding after its own return (21:32-21:37, on the 2.5G switch):
+
+| Node | NVMe writes | Composite avg | Composite peak |
+|---|---|---|---|
+| Elaine (heatsink) | 230 MB/s | 47.2°C | 50.9°C |
+| Jerry (heatsink) | 6 MB/s | 49.1°C | 51.9°C |
+| George | 6 MB/s | 51.8°C | 52.9°C |
+
+- 4x the writes it took during Jerry's rebuild (52 MB/s at 59.0°C avg, 68.9°C peak), yet ~12°C cooler on average and ~18°C lower at peak, and cooler than an idle George. Caveat: only 5 minutes, starting from a cold boot after 25 min powered off, so the SSD hadn't heat-soaked yet
 
 <p align="center">
     <img src="../images/nvme_cool.png" width="50%"/>
@@ -157,7 +166,7 @@ Package C-state residency before/after #2, #3, #6: `turbostat` (Debian package `
 - Keep the cards, labeled per node. Wi-Fi has been the fallback uplink before
 - While in the BIOS: look for Wireless / Bluetooth / Audio / ASPM / C-state options, and note the PL1/PL2 settings. Combine with the open rack to-do "restore on AC power loss = Power On"
 - A freed M.2 E-key slot could take something else later
-- Progress: Jerry's card removed 2026-11-28, back online after the port rename fix. Art, George, Elaine still to do
+- Progress: Jerry's card removed 2026-11-28, back online after the port rename fix. Elaine's removed the same evening with the `enp2s0` entry added first, so it came straight back online. Art and George still to do
 - Taking a worker down: follow the [node maintenance runbook](../../cloud_setup/persistence/node-maintenance.md). Jerry's run: drain ~3 min, ~1.5 h off, then **16.6 min** of Longhorn rebuild before the next worker can go. Do George and Elaine on separate passes and wait for all volumes healthy in between. Art holds no Longhorn data, but powering it off takes the k8s API down. Write-up: [node_maintenance_2026-Q4.md](../../cloud_setup/persistence/node_maintenance_2026-Q4.md)
 
 <p align="center">
@@ -191,8 +200,8 @@ The savings are small money. The real wins are the data, less heat in a closed r
 | Kapton tape | 1 | Antenna leads, probes, IR targets |
 | IR thermometer (optional) | 1 | Hot spot hunting |
 | Anti-static wrist strap | 1 | Card removal |
-| SSD heatsinks | 4 | Arrived. Jerry fitted 2026-11-28 |
-| 2.5GbE switch: UniFi Flex Mini 2.5G (`USW-Flex-2.5G-5`, ~$49) | 1 | Replaces the gigabit D-Link. Longhorn rebuilds ran at line rate (985 Mbit/s), so possibly 2x or more faster returns after node work. Not the gigabit `USW-Flex-Mini` |
+| SSD heatsinks | 4 | Arrived. Jerry and Elaine fitted 2026-11-28 |
+| 2.5GbE switch: UniFi Flex Mini 2.5G (`USW-Flex-2.5G-5`, ~$49) | 1 | Installed 2026-11-28, replacing the gigabit D-Link. Elaine's rebuild ran at ~2.1 Gbit/s and finished in 5.1 min (Jerry on the D-Link: 16.6 min). Not the gigabit `USW-Flex-Mini` |
 
 ## Side findings
 - [ ] Art has a WD Black SN850X 2TB, not a Crucial P3 4TB - fix the [hardware README](../README.md#node-group-x86-intel-n100) specs

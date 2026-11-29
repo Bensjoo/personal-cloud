@@ -29,7 +29,25 @@ I drained jerry with the runbook, then powered it off for its first hardware exp
 - **The heatsink already earns its keep.** The rebuild wrote 155 MB/s to jerry's SSD (3x the other workers), yet it ran 4-6°C cooler on average and peaked ~10°C below elaine. Numbers in the [thermals doc](../../hardware/thermals_power/thermals_power_2026-Q4.md#ssd-heatsink).
 - **Prometheus was growing ~0.4 GB/day** toward its cap. It's now 60d / 50GB on a 60Gi volume, resized online. Details in [monitoring follow-ups](../monitoring/follow-ups.md).
 
+## We switched
+The UniFi Flex Mini 2.5G went in the same evening, replacing the D-Link. All four nodes now link at 2.5G.
+
+Swapping a switch under a live cluster isn't free. Every node lost the network for a minute, so replicas failed everywhere and anything that lost the API restarted (CNPG operator, Airflow). It all came back on its own, except for two leftovers that surfaced later:
+- **Media's rebuild finished copying but never turned healthy.** The engine lost track of it during the blip. It got rebuilt again when elaine went down and came back.
+- **Elaine's drain hung on two ghost engines**: dead processes for volumes that really ran on george, still counted by elaine's instance-manager. Longhorn had already flagged them as orphans; deleting those let the drain finish. Now in the [runbook](node-maintenance.md#playbook).
+
+Then the real test: elaine, same work as jerry (Wi-Fi card out and SSD heatsink on, `enp2s0` entry added first, so no offline boot this time). Its heatsink held the SSD under 51°C while it took 230 MB/s of rebuild writes ([thermals doc](../../hardware/thermals_power/thermals_power_2026-Q4.md#ssd-heatsink)).
+
+| | jerry, gigabit D-Link | elaine, 2.5G Flex Mini |
+|---|---|---|
+| Receive rate | ~985 Mbit/s | ~2.05 Gbit/s, peak 2.15 |
+| Data | ~110 GB (full rebuild) | ~73 GB (mostly media; the rest delta syncs) |
+| Throughput | ~6.6 GB/min | ~14 GB/min |
+| Back to healthy | 16.6 min | **5.1 min** |
+
+About 2.2x the throughput, so the "2x or more" estimate holds. Elaine was also back inside the 30 minutes, so Longhorn kept its replicas and only media needed a full copy; that's where the rest of the gap comes from.
+
 ## Next
-- Swap in the 2.5G switch, then rerun the drain to compare the numbers
-- Pull the Wi-Fi cards and fit heatsinks on george and elaine, **one at a time**, waiting for all-healthy between them. Art holds no Longhorn data, but powering it off takes the API down
+- George and art: Wi-Fi card out and heatsink on, same runbook. Art last: no Longhorn data, but powering it off takes the API down
+- Clean up the replica orphans the rebuilds left on george and jerry
 - Maybe: a longer `staleReplicaTimeout`, and Longhorn settings in git

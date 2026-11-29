@@ -13,7 +13,7 @@ Differs from the [original layout plan](#layout---original-plan): the router wen
 |---|---|---|
 | Top, ~2U | Router (Kramer, UniFi Express 7) | Shelf |
 | Below router, ~3U | 4x N100 blades: Art, spare slot, George, Elaine, Jerry | 3D printed 5-slot mount on the included 1U shelf |
-| Behind the blades | Switch (D-Link DGS-105, 5 port) | Sits on the same 1U shelf |
+| Behind the blades | Switch (UniFi Flex Mini 2.5G, 5 port; replaced the D-Link DGS-105 2026-11-28) | Sits on the same 1U shelf |
 | Middle | Open - power cables run down to the bottom | Free for the Pi node group / cable management |
 | Bottom | Node power bricks | On top of the PDU |
 | U1 | AC PDU | Rack ears |
