@@ -38,16 +38,24 @@ Swapping a switch under a live cluster isn't free. Every node lost the network f
 
 Then the real test: elaine, same work as jerry (Wi-Fi card out and SSD heatsink on, `enp2s0` entry added first, so no offline boot this time). Its heatsink held the SSD under 51°C while it took 230 MB/s of rebuild writes ([thermals doc](../../hardware/thermals_power/thermals_power_2026-Q4.md#ssd-heatsink)).
 
-| | jerry, gigabit D-Link | elaine, 2.5G Flex Mini |
-|---|---|---|
-| Receive rate | ~985 Mbit/s | ~2.05 Gbit/s, peak 2.15 |
-| Data | ~110 GB (full rebuild) | ~73 GB (mostly media; the rest delta syncs) |
-| Throughput | ~6.6 GB/min | ~14 GB/min |
-| Back to healthy | 16.6 min | **5.1 min** |
+Next day, george, then art.
 
-About 2.2x the throughput, so the "2x or more" estimate holds. Elaine was also back inside the 30 minutes, so Longhorn kept its replicas and only media needed a full copy; that's where the rest of the gap comes from.
+| | jerry, gigabit D-Link | elaine, 2.5G | george, 2.5G |
+|---|---|---|---|
+| Drain | 3m14s | ~6 min (ghost engines) | 34 s |
+| Peak receive | ~985 Mbit/s | 2.15 Gbit/s | 2.44 Gbit/s |
+| Data | ~110 GB (full rebuild) | ~73 GB (mostly media) | ~53 GB |
+| Throughput | ~6.6 GB/min | ~14 GB/min | ~13 GB/min |
+| Back to healthy | 16.6 min | **5.1 min** | **4.1 min** |
+
+About 2x the throughput, so the "2x or more" estimate holds. Elaine and george were also back inside the 30 minutes, so Longhorn kept most replicas; that's where the rest of the gap comes from.
+
+George had its own lesson: handling its cables knocked the other nodes' links up and down (22 drops in 20 minutes, against zero in the 16 hours before). The new rule is 5 quiet minutes before uncordoning. Art was the easy one: no Longhorn data, so a 12 s drain, ~15 min without the API, and nothing to rebuild. Its drain also moved CoreDNS and Traefik onto a worker, where they now stay.
+
+One repeat offender: the MinIO operator. Every API outage (the switch swap, art powering off) left a copy that lost its leader lease spinning a full core, the cause of george's and jerry's hot CPUs afterwards. It's in the runbook now.
 
 ## Next
-- George and art: Wi-Fi card out and heatsink on, same runbook. Art last: no Longhorn data, but powering it off takes the API down
+The rollout is done: all four nodes have the Wi-Fi card out, an SSD heatsink on and a 2.5G link. Left over:
 - Clean up the replica orphans the rebuilds left on george and jerry
+- Decide on MinIO: scale the operator to 0, simplify, or drop it
 - Maybe: a longer `staleReplicaTimeout`, and Longhorn settings in git
