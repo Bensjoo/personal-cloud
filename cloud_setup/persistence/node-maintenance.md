@@ -32,6 +32,12 @@ kubectl drain <node> --ignore-daemonsets --delete-emptydir-data --timeout=15m
 ```
 If it times out, look at what's left (`kubectl get pods -A -o wide --field-selector spec.nodeName=<node>`) and at the PDBs (`kubectl get pdb -A`) before forcing anything.
 
+If only the node's `instance-manager` is left and its PDB stays at 0 allowed disruptions, the longhorn-manager logs say why (`removing <node> PDB is blocked: some volumes are still attached InstanceEngines ...`). When the engines it names actually run on another node, they're dead leftovers. Longhorn lists them as orphans; deleting those unblocks the drain:
+```bash
+kubectl -n longhorn-system get orphans.longhorn.io -o custom-columns=N:.metadata.name,TYPE:.spec.orphanType,NODE:.spec.nodeID
+kubectl -n longhorn-system delete orphans.longhorn.io <engine-instance orphans on this node>
+```
+
 **3. Do the work.** Reboot, upgrade, etc.
 
 **4. Return:** uncordon, then wait until no attached volume is unhealthy before touching the next node:
@@ -47,6 +53,7 @@ done; echo "all attached volumes healthy"
 ## Gotchas
 - **Detached volumes don't rebuild.** A volume no pod uses (e.g. `ollama-models`) stays `degraded` after a node returns, and catches up the next time it's attached. That's why the checks above only count attached volumes. Longhorn's `offline-replica-rebuilding` setting would rebuild them while detached.
 - **MinIO:** 4 servers on 3 nodes, so one node runs 2. A planned drain is fine because the pods move. An unplanned loss of the node running 2 takes MinIO below its drive quorum until they reschedule. Nothing depends on MinIO right now.
+- **Network blips leave debris.** Unplugging the switch or a node's cable fails replicas everywhere, restarts pods that lose the API, and can leave ghost engine processes (see Drain) or a rebuild that finishes copying but never turns `healthy`. Wait for all-healthy after any network change, same as after a node returns. Old replica data shows up as `replica` orphans afterwards; `kubectl -n longhorn-system delete orphans.longhorn.io --all` reclaims the disk space once everything is healthy.
 - **Unplanned outages** (crash, power) are a different story: with `node-down-pod-deletion-policy=do-nothing`, pods with volumes stay stuck on the dead node until it returns or they're force-deleted. See "Possible improvements".
 
 ## Test drain log
@@ -60,10 +67,18 @@ done; echo "all attached volumes healthy"
 | After 30 min | Longhorn **deleted** jerry's failed replicas (`staleReplicaTimeout: 30` in the `longhorn` StorageClass) |
 | Return | Full rebuild to jerry (~110 GB): 23/25 volumes healthy in ~6 min, all healthy after **16.6 min**. Last were media (60 GB) and prometheus (29 GB) |
 
+**2026-11-28, elaine** (after the switch to 2.5G): drained, then powered off ~25 min for the same hardware work.
+
+| Step | Result |
+|---|---|
+| Drain | ~6 min. Postgres's 3 min shutdown, then stuck on two ghost engines left over from the switch swap until their orphans were deleted (see Drain above) |
+| While out | 25 attached volumes `degraded`, no errors |
+| Return | Replicas kept (back just inside the 30 min). ~73 GB received at up to 2.15 Gbit/s, most of it media, which still needed a full copy after an earlier rebuild got stuck. All healthy after **5.1 min** |
+
 Takeaways:
 - Postgres sets the drain time: CNPG's smart shutdown waits up to 3 min for clients to disconnect. `smartShutdownTimeout` in `cluster.yaml` shortens it.
 - An outage over 30 min means a full rebuild. Raising `staleReplicaTimeout` to cover the longest planned outage (e.g. 1440 = a day) would turn that into a delta sync. It needs a custom StorageClass, plus patching existing volumes.
-- Rebuilds are network-bound: the receiving node held ~985 Mbit/s, the gigabit switch's line rate, for the whole rebuild. The nodes have 2.5GbE NICs, so a 2.5G switch could make rebuilds, and every volume's writes, 2x or more faster. **Decision: get the UniFi Flex Mini 2.5G (`USW-Flex-2.5G-5`, ~$49).** Not the gigabit `USW-Flex-Mini`, which has almost the same name.
+- Rebuilds are network-bound: the receiving node held ~985 Mbit/s, the gigabit switch's line rate, for the whole rebuild. The nodes have 2.5GbE NICs, so we switched to a UniFi Flex Mini 2.5G (`USW-Flex-2.5G-5`, ~$49). Elaine's rebuild afterwards ran at ~2.1 Gbit/s: ~14 GB/min against jerry's ~6.6 GB/min, about 2.2x.
 
 Write-up of the whole exercise: [node_maintenance_2026-Q4.md](node_maintenance_2026-Q4.md).
 

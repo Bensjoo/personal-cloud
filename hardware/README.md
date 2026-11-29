@@ -49,7 +49,8 @@ Went with Ubiquiti Unifi Express 7 (Kramer), the Unifi apps are simple to use. i
 Node static IPs and the `*.vandelay` DNS record are set in Unifi too, see [cloud_setup](../cloud_setup/README.md#set-static-ips).
 
 #### Switches
-- D-Link DGS-105, 5 port - in the rack on the blade shelf. 4 nodes + uplink fills it
+- **UniFi Flex Mini 2.5G (`USW-Flex-2.5G-5`), 5 port** - in the rack on the blade shelf, 4 nodes + uplink. We switched on 2026-11-28: the nodes' 2.5GbE NICs now link at 2.5G, and Longhorn rebuilds run at ~2.1 Gbit/s instead of the old gigabit ceiling ([results](../cloud_setup/persistence/node_maintenance_2026-Q4.md#we-switched))
+- Retired: D-Link DGS-105, 5 port gigabit - the rack switch until 2026-11-28
 - TP-link 8 port switch -- limited to gbit speed, but the nodes support up to 2.5gbit
 
 ## Compute
